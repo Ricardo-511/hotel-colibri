@@ -1,0 +1,1107 @@
+{
+  "info": {
+    "name": "Hotel Colibrí",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "18 casos obligatorios + preparación. Ejecutar en orden (Runner). Para repetir la colección, reiniciar la BD (DDL_AUTO=create) y reiniciar el servicio de pagos."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "pagosUrl",
+      "value": "http://localhost:8002/"
+    },
+    {
+      "key": "huespedId",
+      "value": ""
+    },
+    {
+      "key": "reservaId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00a Preparación · Crear huésped (Ana Torres)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Correo con timestamp para poder repetir la colección.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Ana Torres\",\n  \"correo\": \"ana{{$timestamp}}@correo.mx\",\n  \"telefono\": \"2291234567\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/huespedes",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "huespedes"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"huespedId\", pm.response.json().identifier);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "00b Preparación · Ids de habitaciones iniciales",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/habitaciones",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "habitaciones"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const lista = pm.response.json().itemListElement;",
+              "lista.forEach(h => pm.collectionVariables.set(\"hab\" + h.identifier, h[\"@id\"].split(\"/\").pop()));",
+              "pm.test(\"existen 101, 102 y 201\", () => pm.expect([\"101\",\"102\",\"201\"].every(n => pm.collectionVariables.get(\"hab\"+n))).to.be.true);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 Consultar monedas",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/divisas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "divisas"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"MXN, USD, EUR y CAD\", () => pm.expect(pm.response.json().monedas).to.include.members([\"MXN\",\"USD\",\"EUR\",\"CAD\"]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Crear reserva 102 · 2 huéspedes · 15-18 ene 2027",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Si las fechas ya pasaron, ajustar las fechas de todo el flujo a fechas futuras.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"huespedId\": {{huespedId}},\n  \"habitacionId\": {{hab102}},\n  \"fechaEntrada\": \"2027-01-15\",\n  \"fechaSalida\": \"2027-01-18\",\n  \"numeroHuespedes\": 2\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.test(\"Location presente\", () => pm.expect(pm.response.headers.get(\"Location\")).to.be.ok);",
+              "const j = pm.response.json();",
+              "pm.test(\"PENDIENTE y total 5400.00\", () => { pm.expect(j.estadoHotel).to.eql(\"PENDIENTE\"); pm.expect(j.totalPrice).to.eql(5400); });",
+              "pm.collectionVariables.set(\"reservaId\", j.reservationId.split(\"-\")[1]);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Reserva traslapada 102 · 17-19 ene",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"huespedId\": {{huespedId}},\n  \"habitacionId\": {{hab102}},\n  \"fechaEntrada\": \"2027-01-17\",\n  \"fechaSalida\": \"2027-01-19\",\n  \"numeroHuespedes\": 2\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"ProblemDetail\", () => pm.expect(pm.response.json().detail).to.include(\"ocupada\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Reserva con salida anterior a la entrada",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"huespedId\": {{huespedId}},\n  \"habitacionId\": {{hab102}},\n  \"fechaEntrada\": \"2027-01-18\",\n  \"fechaSalida\": \"2027-01-15\",\n  \"numeroHuespedes\": 2\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Reserva de 4 huéspedes en la 102",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "La capacidad se valida antes que el traslape, por eso responde 422 y no 409.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"huespedId\": {{huespedId}},\n  \"habitacionId\": {{hab102}},\n  \"fechaEntrada\": \"2027-01-15\",\n  \"fechaSalida\": \"2027-01-18\",\n  \"numeroHuespedes\": 4\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"capacidad excedida\", () => pm.expect(pm.response.json().detail).to.include(\"Capacidad\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06a Cotizar reserva en USD",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/cotizacion?moneda=USD",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "cotizacion"
+          ],
+          "query": [
+            {
+              "key": "moneda",
+              "value": "USD"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"300 USD\", () => { const j = pm.response.json(); pm.expect(j.price).to.eql(300); pm.expect(j.priceCurrency).to.eql(\"USD\"); pm.expect(j[\"@type\"]).to.eql(\"PriceSpecification\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06b Cotizar reserva en EUR",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/cotizacion?moneda=EUR",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "cotizacion"
+          ],
+          "query": [
+            {
+              "key": "moneda",
+              "value": "EUR"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"257.14 EUR\", () => { const j = pm.response.json(); pm.expect(j.price).to.eql(257.14); pm.expect(j.priceCurrency).to.eql(\"EUR\"); pm.expect(j[\"@type\"]).to.eql(\"PriceSpecification\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06c Cotizar reserva en CAD",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/cotizacion?moneda=CAD",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "cotizacion"
+          ],
+          "query": [
+            {
+              "key": "moneda",
+              "value": "CAD"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"415.38 CAD\", () => { const j = pm.response.json(); pm.expect(j.price).to.eql(415.38); pm.expect(j.priceCurrency).to.eql(\"CAD\"); pm.expect(j[\"@type\"]).to.eql(\"PriceSpecification\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Cotizar en JPY (no soportada)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/cotizacion?moneda=JPY",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "cotizacion"
+          ],
+          "query": [
+            {
+              "key": "moneda",
+              "value": "JPY"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Registrar llegada de reserva pendiente",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/llegada",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "llegada"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Pagar en USD con tok_aprobada",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"moneda\": \"USD\",\n  \"tokenTarjeta\": \"tok_aprobada\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/pago",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "pago"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test(\"CONFIRMADA, 300.00 USD y folio\", () => { pm.expect(j.estadoHotel).to.eql(\"CONFIRMADA\"); pm.expect(j.montoPagado).to.eql(300); pm.expect(j.monedaPago).to.eql(\"USD\"); pm.expect(j.folioPago).to.match(/^PAG-/); });",
+              "pm.collectionVariables.set(\"folioPago\", j.folioPago);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Pagar otra vez la misma reserva",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"moneda\": \"USD\",\n  \"tokenTarjeta\": \"tok_aprobada\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/pago",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "pago"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11a Preparación · Reserva B (101, 15-18 ene)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"huespedId\": {{huespedId}},\n  \"habitacionId\": {{hab101}},\n  \"fechaEntrada\": \"2027-01-15\",\n  \"fechaSalida\": \"2027-01-18\",\n  \"numeroHuespedes\": 1\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"reservaBId\", pm.response.json().reservationId.split(\"-\")[1]);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11b Pagar reserva B con tok_fondos_insuficientes",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"moneda\": \"MXN\",\n  \"tokenTarjeta\": \"tok_fondos_insuficientes\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaBId}}/pago",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaBId}}",
+            "pago"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11c Verificar que la reserva B sigue PENDIENTE",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaBId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaBId}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"PENDIENTE\", () => pm.expect(pm.response.json().estadoHotel).to.eql(\"PENDIENTE\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Facturar reserva del caso 2 (RFC genérico)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rfc\": \"XAXX010101000\",\n  \"razonSocial\": \"Publico en General\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/factura",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "factura"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 o 201\", () => pm.expect([200, 201]).to.include(pm.response.code));",
+              "pm.test(\"folio de factura\", () => pm.expect(pm.response.json().folioFactura).to.match(/^FAC-/));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13a Preparación · Reserva C (201, 15-18 ene)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"huespedId\": {{huespedId}},\n  \"habitacionId\": {{hab201}},\n  \"fechaEntrada\": \"2027-01-15\",\n  \"fechaSalida\": \"2027-01-18\",\n  \"numeroHuespedes\": 2\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"reservaCId\", pm.response.json().reservationId.split(\"-\")[1]);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13b Preparación · Pagar reserva C en MXN",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"moneda\": \"MXN\",\n  \"tokenTarjeta\": \"tok_aprobada\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaCId}}/pago",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaCId}}",
+            "pago"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13c Facturar reserva C con RFC inválido",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rfc\": \"ABC\",\n  \"razonSocial\": \"Cliente\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaCId}}/factura",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaCId}}",
+            "factura"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 Habitaciones disponibles 15-18 ene para 2 huéspedes",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/habitaciones/disponibles?entrada=2027-01-15&salida=2027-01-18&huespedes=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "habitaciones",
+            "disponibles"
+          ],
+          "query": [
+            {
+              "key": "entrada",
+              "value": "2027-01-15"
+            },
+            {
+              "key": "salida",
+              "value": "2027-01-18"
+            },
+            {
+              "key": "huespedes",
+              "value": "2"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"la 102 no aparece\", () => pm.expect(pm.response.json().itemListElement.map(h => h.identifier)).to.not.include(\"102\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15a Cancelar reserva del caso 2",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/cancelacion",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "cancelacion"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"CANCELADA\", () => pm.expect(pm.response.json().estadoHotel).to.eql(\"CANCELADA\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15b Verificar pago REEMBOLSADO (SOAP directo)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "text/xml; charset=utf-8"
+          },
+          {
+            "key": "SOAPAction",
+            "value": "consultarPago"
+          }
+        ],
+        "description": "Llama directamente al servicio de pagos (puerto 8002) solo para la evidencia.",
+        "body": {
+          "mode": "raw",
+          "raw": "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:p=\"http://hotelcolibri.mx/pagos\"><soapenv:Body><p:consultarPago><p:folioPago>{{folioPago}}</p:folioPago></p:consultarPago></soapenv:Body></soapenv:Envelope>"
+        },
+        "url": {
+          "raw": "{{pagosUrl}}",
+          "host": [
+            "{{pagosUrl}}"
+          ],
+          "path": []
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"REEMBOLSADO\", () => pm.expect(pm.response.text()).to.include(\"REEMBOLSADO\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 Repetir el caso 3 tras la cancelación",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Las fechas quedaron libres.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"huespedId\": {{huespedId}},\n  \"habitacionId\": {{hab102}},\n  \"fechaEntrada\": \"2027-01-17\",\n  \"fechaSalida\": \"2027-01-19\",\n  \"numeroHuespedes\": 2\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 Consultar una reserva (JSON-LD)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test(\"@context y @type\", () => { pm.expect(j[\"@context\"]).to.eql(\"https://schema.org\"); pm.expect(j[\"@type\"]).to.eql(\"LodgingReservation\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 Cotizar con el servicio de divisas DETENIDO",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "ANTES de ejecutar esta petición, detener divisas_service.py (Ctrl+C).",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reservas/{{reservaId}}/cotizacion?moneda=USD",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reservas",
+            "{{reservaId}}",
+            "cotizacion"
+          ],
+          "query": [
+            {
+              "key": "moneda",
+              "value": "USD"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 503\", () => pm.response.to.have.status(503));",
+              "pm.test(\"sin trazas internas\", () => { const t = pm.response.text(); pm.expect(t).to.not.include(\"Exception\"); pm.expect(t).to.not.include(\"stackTrace\"); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
