@@ -2,10 +2,13 @@
 
 Sistema de reservas: una API REST (Spring Boot + MySQL) que compone dos servicios SOAP (Python + spyne).
 
-**Integrantes:** 
-Mario Alberto Tapia Turrent
-Maximiliano Dector Valles
-Ricardo Omar Medina Gutierrez
+## Integrantes y aportaciones
+
+| Integrante | Aportación |
+|---|---|
+| Mario Alberto Tapia Turrent | API REST del hotel (Spring Boot, MySQL, reglas de negocio, integración con los servicios SOAP) |
+| Ricardo Omar Medina Gutiérrez | Servicio SOAP de divisas (`soap/divisas_service.py`) |
+| Maximiliano Dector Valles | Servicio SOAP de pagos y facturación (`soap/pagos_service.py`) |
 
 ## Estructura
 ```
@@ -72,4 +75,7 @@ Guardar las capturas en `docs/evidencias/`. Las fechas de los casos son de enero
 | `POST /api/v1/reservas/{id}/cancelacion` · `/llegada` · `/salida` | Ciclo de vida | 200, 404, 409 |
 
 ## Uso de inteligencia artificial
-_(declarar herramienta y para qué se usó; cada integrante debe poder explicar y modificar cualquier parte del código)_
+
+- **Herramienta:** Claude (Anthropic).
+- **Para qué se usó:** para maquetar el código (estructura base de los proyectos y de las clases) y para revisar detalles (errores, consistencia con el enunciado y casos de prueba).
+- Cada integrante puede explicar y modificar cualquier parte del código del proyecto.
